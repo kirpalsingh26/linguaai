@@ -10,6 +10,31 @@ import { useStore } from "../store/useStore";
 import type { SupportedLanguage } from "../types";
 import { HiSparkles, HiPencil, HiGlobeAlt, HiSwitchHorizontal, HiClipboardCopy, HiVolumeUp, HiDownload, HiLightningBolt, HiExclamation } from "react-icons/hi";
 
+const speechLangMap: Record<Exclude<SupportedLanguage, "auto">, string> = {
+  en: "en-US",
+  hi: "hi-IN",
+  pa: "pa-IN",
+  bn: "bn-BD",
+  ta: "ta-IN",
+  te: "te-IN",
+  mr: "mr-IN",
+  gu: "gu-IN",
+  ur: "ur-PK",
+  fr: "fr-FR",
+  de: "de-DE",
+  es: "es-ES",
+  ar: "ar-SA",
+  zh: "zh-CN",
+  ja: "ja-JP",
+  ko: "ko-KR",
+  ru: "ru-RU",
+  pt: "pt-PT",
+  it: "it-IT",
+  nl: "nl-NL",
+  tr: "tr-TR",
+  pl: "pl-PL"
+};
+
 function GlassCard({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }): JSX.Element {
   return (
     <motion.div
@@ -30,6 +55,21 @@ export function TextTranslate(): JSX.Element {
   const { result, loading, error, runManualTranslate } = useTranslation(input);
   const { streamText, connectAndStream } = useWebSocket();
 
+  const speakText = (text: string): void => {
+    if (!text.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = speechLangMap[tgt];
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleManualTranslate = async (): Promise<void> => {
+    const response = await runManualTranslate();
+    if (response?.translation) {
+      speakText(response.translation);
+    }
+  };
+
   // Debounce WebSocket streaming to avoid excessive connections
   useEffect(() => {
     if (!input.trim()) return;
@@ -44,11 +84,11 @@ export function TextTranslate(): JSX.Element {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") setInput("");
-      if (event.ctrlKey && event.key === "Enter") void runManualTranslate();
+      if (event.ctrlKey && event.key === "Enter") void handleManualTranslate();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [runManualTranslate]);
+  }, [runManualTranslate, tgt]);
 
   const charCount = input.length;
   const outputText = streamText || result?.translation || "";
@@ -138,7 +178,7 @@ export function TextTranslate(): JSX.Element {
                 "Manual language selection"
               )}
             </span>
-            <span className="text-xs text-muted">Press Ctrl+Enter to translate</span>
+            <span className="text-xs text-muted">Press Ctrl+Enter or use Translate Now</span>
           </div>
         </GlassCard>
 
@@ -152,13 +192,24 @@ export function TextTranslate(): JSX.Element {
               </div>
               <h2 className="text-2xl font-bold mt-1">Translation</h2>
             </div>
-            {loading && (
-              <motion.div
-                className="h-5 w-5 rounded-full border-2 border-accent border-t-transparent"
-                animate={{ rotate: 360 }}
-                transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-              />
-            )}
+            <div className="flex items-center gap-3">
+              <motion.button
+                className="glow-button rounded-xl px-4 py-2.5 text-sm font-semibold text-white flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+                onClick={() => void handleManualTranslate()}
+                disabled={!input.trim() || loading}
+                whileHover={{ scale: input.trim() && !loading ? 1.02 : 1 }}
+                whileTap={{ scale: input.trim() && !loading ? 0.98 : 1 }}
+              >
+                <HiSparkles className="w-4 h-4" /> Translate Now
+              </motion.button>
+              {loading && (
+                <motion.div
+                  className="h-5 w-5 rounded-full border-2 border-accent border-t-transparent"
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                />
+              )}
+            </div>
           </div>
 
           <LanguageSelector value={tgt} onChange={(value) => setLanguages(src, value as Exclude<SupportedLanguage, "auto">)} />
@@ -250,6 +301,15 @@ export function TextTranslate(): JSX.Element {
           {/* Action Buttons */}
           <div className="flex flex-wrap gap-3 pt-2">
             <motion.button
+              className="glow-button rounded-xl px-4 py-2.5 text-sm font-semibold text-white flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => void handleManualTranslate()}
+              disabled={!input.trim() || loading}
+              whileHover={{ scale: input.trim() && !loading ? 1.02 : 1 }}
+              whileTap={{ scale: input.trim() && !loading ? 0.98 : 1 }}
+            >
+              <HiSparkles className="w-4 h-4" /> Translate Now
+            </motion.button>
+            <motion.button
               className="glass-card rounded-xl px-4 py-2.5 text-sm font-medium transition-all hover:bg-surface flex items-center gap-2"
               onClick={() => navigator.clipboard.writeText(outputText)}
               whileHover={{ scale: 1.02 }}
@@ -259,7 +319,8 @@ export function TextTranslate(): JSX.Element {
             </motion.button>
             <motion.button
               className="glass-card rounded-xl px-4 py-2.5 text-sm font-medium transition-all hover:bg-surface flex items-center gap-2"
-              onClick={() => window.speechSynthesis.speak(new SpeechSynthesisUtterance(outputText))}
+              onClick={() => speakText(outputText)}
+              disabled={!outputText.trim()}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
             >

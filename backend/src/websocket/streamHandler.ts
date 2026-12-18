@@ -42,7 +42,7 @@ export function setupStreamServer(server: import("http").Server): void {
 
           const stt = await transcribeAudio(audioBuffer, payload.file_name ?? "stream.webm", payload.src ?? "auto");
           const tr = await translate({ text: stt.transcript, src: payload.src ?? "auto", tgt: payload.tgt ?? "en" });
-          const tts = await synthesizeSpeech(tr.translation, payload.tgt ?? "en", payload.voice ?? "neutral", payload.speed ?? 1);
+          const tts = await synthesizeSpeech(tr.translation, payload.tgt ?? "en", payload.voice ?? "neutral", payload.speed ?? 1, "wav");
 
           socket.send(
             JSON.stringify({

@@ -5,7 +5,7 @@ Local OpenAI Whisper integration with streaming support,
 multiple audio formats, and word-level timestamps.
 """
 
-from __future__ import annotations
+from __future__ import annotations/
 
 import asyncio
 import io

@@ -15,7 +15,7 @@ export const ttsRouter = Router();
 ttsRouter.post("/tts", async (req, res) => {
   try {
     const body = bodySchema.parse(req.body);
-    const result = await synthesizeSpeech(body.text, body.lang, body.voice, body.speed);
+    const result = await synthesizeSpeech(body.text, body.lang, body.voice, body.speed, "wav");
     res.json(result);
   } catch (error) {
     logger.error("tts_route_error", { error: error instanceof Error ? error.message : "unknown" });

@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AudioPlayer } from "../components/AudioPlayer";
 import { AuthModal } from "../components/AuthModal";
 import { LanguageSelector } from "../components/LanguageSelector";
@@ -8,6 +8,31 @@ import { useAudioRecorder } from "../hooks/useAudioRecorder";
 import { useStore } from "../store/useStore";
 import type { SupportedLanguage } from "../types";
 import { HiMicrophone, HiStop, HiVolumeUp, HiGlobeAlt, HiLightningBolt, HiDownload, HiPencil, HiTranslate, HiSwitchHorizontal } from "react-icons/hi";
+
+const speechLangMap: Record<Exclude<SupportedLanguage, "auto">, string> = {
+  en: "en-US",
+  hi: "hi-IN",
+  pa: "pa-IN",
+  bn: "bn-BD",
+  ta: "ta-IN",
+  te: "te-IN",
+  mr: "mr-IN",
+  gu: "gu-IN",
+  ur: "ur-PK",
+  fr: "fr-FR",
+  de: "de-DE",
+  es: "es-ES",
+  ar: "ar-SA",
+  zh: "zh-CN",
+  ja: "ja-JP",
+  ko: "ko-KR",
+  ru: "ru-RU",
+  pt: "pt-PT",
+  it: "it-IT",
+  nl: "nl-NL",
+  tr: "tr-TR",
+  pl: "pl-PL"
+};
 
 function GlassCard({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }): JSX.Element {
   return (
@@ -27,12 +52,14 @@ export function VoicePage(): JSX.Element {
   const [voiceToVoice, setVoiceToVoice] = useState(true);
   const [showAuth, setShowAuth] = useState(false);
   const [transcript, setTranscript] = useState("");
+  const [rawTranscript, setRawTranscript] = useState("");
   const [translation, setTranslation] = useState("");
   const [audioUrl, setAudioUrl] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [useBrowserSTT, setUseBrowserSTT] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const latestTranscriptRef = useRef("");
   const { isAuthenticated, setAuthenticated, src, tgt, setLanguages, swapLanguages } = useStore();
 
   // Local state for voice page languages (synced with store)
@@ -63,6 +90,14 @@ export function VoicePage(): JSX.Element {
 
   const hasAudioBlob = useMemo(() => recorder.audioBlob !== null, [recorder.audioBlob]);
 
+  const speakTranslatedText = (text: string): void => {
+    if (!text.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = speechLangMap[targetLang];
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  };
+
   // Browser Speech Recognition
   const startBrowserSpeechRecognition = (): void => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -80,6 +115,10 @@ export function VoicePage(): JSX.Element {
       setIsListening(true);
       setError(null);
       setTranscript("");
+      setRawTranscript("");
+      setTranslation("");
+      setAudioUrl("");
+      latestTranscriptRef.current = "";
     };
 
     recognition.onresult = (event: any) => {
@@ -95,13 +134,15 @@ export function VoicePage(): JSX.Element {
         }
       }
 
-      setTranscript(finalTranscript || interimTranscript);
+      const nextTranscript = (finalTranscript || interimTranscript).trim();
+      latestTranscriptRef.current = nextTranscript;
+      setRawTranscript(nextTranscript);
+      setTranscript(nextTranscript);
     };
 
     recognition.onend = async () => {
       setIsListening(false);
-      // Auto-translate when speech recognition ends
-      const currentTranscript = transcript;
+      const currentTranscript = latestTranscriptRef.current.trim();
       if (currentTranscript) {
         await translateBrowserTranscript(currentTranscript);
       }
@@ -119,6 +160,7 @@ export function VoicePage(): JSX.Element {
     if (!text.trim()) return;
     setLoading(true);
     setError(null);
+    setRawTranscript(text.trim());
     
     try {
       const response = await fetch(`${import.meta.env.VITE_API_URL ?? "http://localhost:3001"}/api/translate`, {
@@ -140,11 +182,10 @@ export function VoicePage(): JSX.Element {
       const result = (await response.json()) as { translation: string; src_detected: string };
       setTranscript(`${result.src_detected}: ${text}`);
       setTranslation(result.translation);
+      setAudioUrl("");
 
       if (voiceToVoice && result.translation) {
-        const utterance = new SpeechSynthesisUtterance(result.translation);
-        utterance.lang = targetLang;
-        window.speechSynthesis.speak(utterance);
+        speakTranslatedText(result.translation);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Translation failed");
@@ -190,6 +231,7 @@ export function VoicePage(): JSX.Element {
         return;
       }
 
+      setRawTranscript(pipeline.transcript);
       setTranscript(`${pipeline.detected_lang}: ${pipeline.transcript}`);
       setTranslation(pipeline.translation);
       if (pipeline.audio_url) {
@@ -197,9 +239,7 @@ export function VoicePage(): JSX.Element {
       }
 
       if (voiceToVoice && pipeline.translation) {
-        const utterance = new SpeechSynthesisUtterance(pipeline.translation);
-        utterance.lang = targetLang;
-        window.speechSynthesis.speak(utterance);
+        speakTranslatedText(pipeline.translation);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Processing failed");
@@ -207,6 +247,12 @@ export function VoicePage(): JSX.Element {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleManualTranslate = async (): Promise<void> => {
+    const textToTranslate = rawTranscript.trim();
+    if (!textToTranslate || loading) return;
+    await translateBrowserTranscript(textToTranslate);
   };
 
   return (
@@ -515,11 +561,25 @@ export function VoicePage(): JSX.Element {
               </div>
               <h2 className="text-2xl font-bold mt-1">Translation Result</h2>
             </div>
-            {translation && (
-              <span className="text-xs font-medium text-muted px-3 py-1 glass-card rounded-lg">
-                → {targetLang.toUpperCase()}
-              </span>
-            )}
+            <div className="flex items-center gap-3">
+              <motion.button
+                onClick={() => void handleManualTranslate()}
+                disabled={!rawTranscript.trim() || loading}
+                className="glow-button rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                whileHover={rawTranscript.trim() && !loading ? { scale: 1.02 } : {}}
+                whileTap={rawTranscript.trim() && !loading ? { scale: 0.98 } : {}}
+              >
+                <span className="flex items-center gap-2">
+                  <HiTranslate className="w-4 h-4" />
+                  Translate Now
+                </span>
+              </motion.button>
+              {translation && (
+                <span className="text-xs font-medium text-muted px-3 py-1 glass-card rounded-lg">
+                  → {targetLang.toUpperCase()}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Transcript Card */}
@@ -578,6 +638,19 @@ export function VoicePage(): JSX.Element {
               </motion.div>
             )}
           </AnimatePresence>
+
+          <motion.button
+            onClick={() => speakTranslatedText(translation)}
+            disabled={!translation.trim()}
+            className="glass-card w-full rounded-xl py-3 text-base font-medium transition-all hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+            whileHover={translation.trim() ? { scale: 1.02 } : {}}
+            whileTap={translation.trim() ? { scale: 0.98 } : {}}
+          >
+            <span className="flex items-center justify-center gap-2">
+              <HiVolumeUp className="w-5 h-5" />
+              Speak Translation
+            </span>
+          </motion.button>
 
           {/* Download Button */}
           <motion.button

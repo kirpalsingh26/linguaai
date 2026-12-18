@@ -152,7 +152,8 @@ voiceRouter.post("/voice/translate-text", async (req, res) => {
         tr.translation,
         body.tgt,
         body.voice || "default",
-        body.speed || 1.0
+        body.speed || 1.0,
+        "wav"
       );
     }
     

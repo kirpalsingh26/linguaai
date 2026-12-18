@@ -7,7 +7,7 @@ export function useTranslation(input: string): {
   result: TranslateResponse | null;
   loading: boolean;
   error: string | null;
-  runManualTranslate: () => Promise<void>;
+  runManualTranslate: () => Promise<TranslateResponse | null>;
 } {
   const { src, tgt, addHistory } = useStore();
   const [result, setResult] = useState<TranslateResponse | null>(null);
@@ -16,10 +16,10 @@ export function useTranslation(input: string): {
 
   const sessionId = useMemo(() => crypto.randomUUID(), []);
 
-  const execute = async (): Promise<void> => {
+  const execute = async (): Promise<TranslateResponse | null> => {
     if (!input.trim()) {
       setResult(null);
-      return;
+      return null;
     }
 
     setLoading(true);
@@ -40,8 +40,10 @@ export function useTranslation(input: string): {
         tgt,
         timestamp: Date.now()
       });
+      return response;
     } catch (translationError) {
       setError(translationError instanceof Error ? translationError.message : "Unexpected error");
+      return null;
     } finally {
       setLoading(false);
     }

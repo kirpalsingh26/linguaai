@@ -9,23 +9,16 @@ python-multipart==0.0.9
 
 # HTTP Client
 requests==2.32.3
-aiohttp==3.10.5
 
 # Language Detection
 langdetect==1.0.9
 
-# Speech Recognition (Whisper)
-openai-whisper==20240930
-torch>=2.0.0
-torchaudio>=2.0.0
-
-# Text-to-Speech (Coqui TTS)
-TTS==0.22.0
-
-# Audio Processing
+# Optional audio helpers (service runs without these)
 pydub==0.25.1
-soundfile==0.12.1
-numpy>=1.24.0
+
+# Text-to-Speech engines used by tts_server.py
+edge-tts==6.1.19
+gTTS==2.5.4
 
 # Utilities
 python-dotenv==1.0.1

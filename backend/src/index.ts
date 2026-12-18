@@ -33,7 +33,7 @@ app.use(express.json());
 app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
 app.use(morgan("combined"));
 app.use(apiRateLimit);
-app.use("/audio/tmp", express.static("/tmp/audio"));
+app.use("/audio", express.static("/tmp/audio"));
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
